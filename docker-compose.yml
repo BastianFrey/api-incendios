@@ -1,0 +1,29 @@
+version: "3.8"
+
+services:
+  api_replica_1:
+    build: .
+    container_name: api_incendios_node1
+    ports:
+      - "8001:8000"
+    environment:
+      - PORT=8000
+
+  api_replica_2:
+    build: .
+    container_name: api_incendios_node2
+    ports:
+      - "8002:8000"
+    environment:
+      - PORT=8000
+
+  load_balancer:
+    image: nginx:alpine
+    container_name: nginx_lb
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+    depends_on:
+      - api_replica_1
+      - api_replica_2
