@@ -144,7 +144,7 @@ if resultado:
             df_mapa.loc[mask, "cobertura_vegetal"] = cobertura
             df_mapa.loc[mask, "Riesgo_Estimado"] = nivel
 
-        fig_map = px.scatter_mapbox(
+        fig_map = px.scatter_map(
             df_mapa,
             lat="lat",
             lon="lon",
@@ -155,7 +155,7 @@ if resultado:
             size="cobertura_vegetal",
             size_max=20,
             zoom=8.5,
-            mapbox_style="carto-darkmatter"
+            map_style="carto-darkmatter"
         )
         fig_map.update_layout(height=350, margin=dict(l=0, r=0, t=0, b=0))
         st.plotly_chart(fig_map, use_container_width=True)
