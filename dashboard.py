@@ -153,11 +153,12 @@ if resultado:
             color="Riesgo_Estimado",
             color_discrete_map={"Alto": "#e74c3c", "Medio": "#f1c40f", "Bajo": "#2ecc71"},
             size="cobertura_vegetal",
-            size_max=20,
+            size_max=22,
+            center={"lat": -33.05, "lon": -71.45},
             zoom=8.5,
-            map_style="carto-darkmatter"
+            map_style="open-street-map"
         )
-        fig_map.update_layout(height=350, margin=dict(l=0, r=0, t=0, b=0))
+        fig_map.update_layout(height=360, margin=dict(l=0, r=0, t=0, b=0))
         st.plotly_chart(fig_map, use_container_width=True)
 
     # Sección de Telemetría y Métricas Operativas (IE10)
