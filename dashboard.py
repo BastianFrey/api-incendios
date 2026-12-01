@@ -2,7 +2,6 @@ import os
 import requests
 import pandas as pd
 import plotly.express as px
-import plotly.graph_objects as go
 import streamlit as st
 
 # Configuración de página
@@ -19,7 +18,7 @@ st.markdown("**Región de Valparaíso | Plataforma Analítica Empresarial (AWS C
 
 # Verificar salud de la API
 try:
-    health = requests.get(f"{API_URL}/health", timeout=2).json()
+    health = requests.get(f"{API_URL}/health", timeout=5).json()
     st.sidebar.success(f"🟢 API Conectada (Uptime: {health.get('uptime_seconds', 0)}s)")
 except Exception:
     st.sidebar.error("🔴 API Desconectada. Ejecuta: uvicorn main:app --reload")
@@ -33,7 +32,7 @@ comuna_sel = st.sidebar.selectbox("Seleccionar Comuna / Zona", comunas_opciones)
 # Obtener datos iniciales de la comuna desde la API
 datos_base = {"temperatura": 32.0, "humedad": 25.0, "viento": 35.0, "cobertura_vegetal": 80.0, "historial_incendios": 10}
 try:
-    resp_datos = requests.get(f"{API_URL}/api/v1/datos/{comuna_sel.lower().replace(' ', '_')}", timeout=2)
+    resp_datos = requests.get(f"{API_URL}/api/v1/datos/{comuna_sel.lower().replace(' ', '_')}", timeout=4)
     if resp_datos.status_code == 200:
         datos_base = resp_datos.json()
 except Exception:
@@ -59,7 +58,7 @@ payload = {
 
 resultado = None
 try:
-    res = requests.post(f"{API_URL}/api/v1/riesgo/evaluar", json=payload, timeout=5)
+    res = requests.post(f"{API_URL}/api/v1/riesgo/evaluar", json=payload, timeout=8)
     if res.status_code == 200:
         resultado = res.json()
 except Exception as e:
@@ -113,33 +112,58 @@ if resultado:
 
     with c_der:
         st.subheader("🗺️ Monitoreo Geoespacial Regional")
+        # Datos geoespaciales base con respaldo local garantizado
+        datos_regionales = [
+            {"comuna": "Valparaíso", "lat": -33.0472, "lon": -71.6127, "temperatura": 31.0, "humedad": 28.0, "viento": 34.0, "cobertura_vegetal": 75.0},
+            {"comuna": "Viña del Mar", "lat": -33.0153, "lon": -71.5500, "temperatura": 28.5, "humedad": 42.0, "viento": 25.0, "cobertura_vegetal": 60.0},
+            {"comuna": "Quilpué", "lat": -33.0475, "lon": -71.4425, "temperatura": 33.5, "humedad": 22.0, "viento": 38.0, "cobertura_vegetal": 85.0},
+            {"comuna": "Villa Alemana", "lat": -33.0422, "lon": -71.3733, "temperatura": 32.0, "humedad": 26.0, "viento": 31.0, "cobertura_vegetal": 80.0},
+            {"comuna": "Concón", "lat": -32.9250, "lon": -71.5167, "temperatura": 24.0, "humedad": 58.0, "viento": 22.0, "cobertura_vegetal": 45.0},
+            {"comuna": "Casablanca", "lat": -33.3167, "lon": -71.4167, "temperatura": 30.5, "humedad": 29.0, "viento": 32.0, "cobertura_vegetal": 88.0},
+        ]
         try:
-            comunas_data = requests.get(f"{API_URL}/api/v1/comunas", timeout=2).json()
-            df_mapa = pd.DataFrame(comunas_data)
-            df_mapa["Riesgo_Estimado"] = df_mapa.apply(
-                lambda r: "Alto" if (r["temperatura"] >= 30 and r["humedad"] <= 30) else "Medio", axis=1
-            )
-            fig_map = px.scatter_mapbox(
-                df_mapa,
-                lat="lat",
-                lon="lon",
-                hover_name="comuna",
-                hover_data=["temperatura", "humedad", "viento"],
-                color="Riesgo_Estimado",
-                color_discrete_map={"Alto": "red", "Medio": "orange", "Bajo": "green"},
-                size="cobertura_vegetal",
-                zoom=9,
-                mapbox_style="carto-darkmatter"
-            )
-            fig_map.update_layout(height=350, margin=dict(l=0, r=0, t=0, b=0))
-            st.plotly_chart(fig_map, use_container_width=True)
+            resp_comunas = requests.get(f"{API_URL}/api/v1/comunas", timeout=4)
+            if resp_comunas.status_code == 200 and isinstance(resp_comunas.json(), list):
+                datos_regionales = resp_comunas.json()
         except Exception:
-            st.info("Mapa geoespacial cargando coordenadas desde PostGIS/IDE Chile...")
+            pass
+
+        df_mapa = pd.DataFrame(datos_regionales)
+        df_mapa["Riesgo_Estimado"] = df_mapa.apply(
+            lambda r: "Alto" if (r.get("temperatura", 0) >= 30 and r.get("humedad", 100) <= 30)
+            else ("Bajo" if r.get("temperatura", 0) < 25 and r.get("humedad", 0) > 50 else "Medio"),
+            axis=1
+        )
+
+        # Sincronizar en tiempo real la comuna seleccionada con el resultado de la simulación
+        mask = df_mapa["comuna"] == comuna_sel
+        if mask.any():
+            df_mapa.loc[mask, "temperatura"] = temperatura
+            df_mapa.loc[mask, "humedad"] = humedad
+            df_mapa.loc[mask, "viento"] = viento
+            df_mapa.loc[mask, "cobertura_vegetal"] = cobertura
+            df_mapa.loc[mask, "Riesgo_Estimado"] = nivel
+
+        fig_map = px.scatter_mapbox(
+            df_mapa,
+            lat="lat",
+            lon="lon",
+            hover_name="comuna",
+            hover_data={"temperatura": True, "humedad": True, "viento": True, "lat": False, "lon": False},
+            color="Riesgo_Estimado",
+            color_discrete_map={"Alto": "#e74c3c", "Medio": "#f1c40f", "Bajo": "#2ecc71"},
+            size="cobertura_vegetal",
+            size_max=20,
+            zoom=8.5,
+            mapbox_style="carto-darkmatter"
+        )
+        fig_map.update_layout(height=350, margin=dict(l=0, r=0, t=0, b=0))
+        st.plotly_chart(fig_map, use_container_width=True)
 
     # Sección de Telemetría y Métricas Operativas (IE10)
     with st.expander("📈 Ver Telemetría Operativa y Métricas de Rendimiento (API /metrics)"):
         try:
-            m = requests.get(f"{API_URL}/metrics", timeout=2).json()
+            m = requests.get(f"{API_URL}/metrics", timeout=4).json()
             m1, m2, m3, m4 = st.columns(4)
             m1.metric("Peticiones Procesadas", m["total_requests_processed"])
             m2.metric("Latencia p50", f"{m['latency_ms']['p50']} ms")
